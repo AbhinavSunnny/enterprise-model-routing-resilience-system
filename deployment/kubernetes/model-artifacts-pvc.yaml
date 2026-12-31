@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: model-artifacts
+  namespace: project10
+spec:
+  accessModes: [ReadOnlyMany]
+  resources:
+    requests:
+      storage: 2Gi
+  # Add your cluster's storageClassName if ReadOnlyMany is not the default.

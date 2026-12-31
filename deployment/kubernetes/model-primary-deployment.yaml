@@ -1,0 +1,52 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: model-primary
+  namespace: project10
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: model-primary
+  template:
+    metadata:
+      labels:
+        app: model-primary
+    spec:
+      containers:
+        - name: model-primary
+          image: ghcr.io/REPLACE_WITH_GITHUB_OWNER/enterprise-model-routing-resilience-system:REPLACE_WITH_TAG
+          imagePullPolicy: IfNotPresent
+          command: ["uvicorn", "app.routing.model_service_app:app", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: project10-routing-config
+          env:
+            - name: ROUTING_MODEL_NAME
+              value: random_forest
+            - name: ROUTING_MODEL_PATH
+              value: /app/ml/artifacts/random_forest.joblib
+            - name: ROUTING_MODEL_THRESHOLD_KEY
+              value: random_forest
+          volumeMounts:
+            - name: model-artifacts
+              mountPath: /app/ml/artifacts
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /internal/health
+              port: 8000
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /internal/health
+              port: 8000
+            initialDelaySeconds: 30
+            periodSeconds: 20
+      volumes:
+        - name: model-artifacts
+          persistentVolumeClaim:
+            claimName: model-artifacts

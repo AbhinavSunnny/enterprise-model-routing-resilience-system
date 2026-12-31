@@ -1,0 +1,43 @@
+{
+  "registry_model_name": "manufacturing-failure-primary",
+  "model_type": "random_forest",
+  "version": "3",
+  "source_run_id": "e67e5206de144ebda81a42e6e25be2c5",
+  "model_file": "model.joblib",
+  "artifact_sha256": "a44b9130d3685b1d5a09ba3054e54ccc1d08aa0178b3de2a35aeec66a97458cb",
+  "threshold": 0.15,
+  "features": [
+    "Type",
+    "Air temperature",
+    "Process temperature",
+    "Rotational speed",
+    "Torque",
+    "Tool wear"
+  ],
+  "metrics": {
+    "accuracy": 0.9665,
+    "precision": 0.5045045045045045,
+    "recall": 0.8235294117647058,
+    "f1_score": 0.6256983240223464,
+    "roc_auc": 0.9637566983315066,
+    "pr_auc": 0.7763644882187599,
+    "true_positives": 56,
+    "false_positives": 55,
+    "true_negatives": 1877,
+    "false_negatives": 12
+  },
+  "validation_status": "passed",
+  "validation_policy": "project09-release-gates-v1",
+  "validation_report": "ml/evaluation/releases/validation_manufacturing-failure-primary_v3.json",
+  "role": "stable",
+  "exported_at": "2026-12-29T19:01:44.588392+00:00",
+  "mlflow_run_params": {
+    "model_name": "random_forest",
+    "project09_role": "stable_baseline",
+    "project06_source_artifact": "ml/artifacts/random_forest.joblib",
+    "dataset": "AI4I 2020",
+    "decision_threshold": "0.15",
+    "testing_records": "2000",
+    "feature_schema": "ai4i2020-v1"
+  }
+}
