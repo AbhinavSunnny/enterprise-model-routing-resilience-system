@@ -1,0 +1,99 @@
+{
+  "platform": "Model Routing & Resilience",
+  "dataset": {
+    "name": "AI4I 2020 Predictive Maintenance Dataset",
+    "provider": "UCI Machine Learning Repository",
+    "uci_dataset_id": 601,
+    "source": "https://archive.ics.uci.edu/dataset/601/ai4i+2020+predictive+maintenance+dataset",
+    "rows": 10000,
+    "sha256": "2f7bdceda6f38332ead2699723569205f20e346fbe3fdae313e3344040d6bf2e"
+  },
+  "training": {
+    "trained_at_utc": "2026-12-31T10:15:43.170328+00:00",
+    "random_state": 42,
+    "split": {
+      "train": 0.6,
+      "calibration": 0.2,
+      "test": 0.2
+    },
+    "train_rows": 6000,
+    "calibration_rows": 2000,
+    "test_rows": 2000,
+    "features": [
+      "Type",
+      "Air temperature",
+      "Process temperature",
+      "Rotational speed",
+      "Torque",
+      "Tool wear"
+    ],
+    "target": "Machine failure",
+    "threshold_selection": "calibration partition only; final metrics on untouched test partition"
+  },
+  "models": {
+    "random_forest": {
+      "artifact": "models/artifacts/random_forest.joblib",
+      "artifact_sha256": "92ccdf84ff95c076b61dc2d624b7aa96a3f37f2a0fd1e9de4f15f45ab9c3ab5c",
+      "threshold": {
+        "threshold": 0.2,
+        "precision": 0.50495,
+        "recall": 0.75,
+        "f1_score": 0.60355,
+        "precision_floor": 0.5,
+        "selection_rule": "maximum recall subject to precision >= 0.50"
+      },
+      "test_metrics": {
+        "accuracy": 0.9725,
+        "precision": 0.568421,
+        "recall": 0.794118,
+        "f1_score": 0.662577,
+        "roc_auc": 0.962044,
+        "pr_auc": 0.735589,
+        "confusion_matrix": [
+          [
+            1891,
+            41
+          ],
+          [
+            14,
+            54
+          ]
+        ],
+        "test_rows": 2000,
+        "decision_threshold": 0.2
+      }
+    },
+    "xgboost": {
+      "artifact": "models/artifacts/xgboost.joblib",
+      "artifact_sha256": "6f287dfabae2b0d03e6d0e32f4314fc5211fafcf53f9e35f75fb33ef6bbee1af",
+      "threshold": {
+        "threshold": 0.4,
+        "precision": 0.5,
+        "recall": 0.735294,
+        "f1_score": 0.595238,
+        "precision_floor": 0.5,
+        "selection_rule": "maximum recall subject to precision >= 0.50"
+      },
+      "test_metrics": {
+        "accuracy": 0.9735,
+        "precision": 0.578947,
+        "recall": 0.808824,
+        "f1_score": 0.674847,
+        "roc_auc": 0.969614,
+        "pr_auc": 0.802123,
+        "confusion_matrix": [
+          [
+            1892,
+            40
+          ],
+          [
+            13,
+            55
+          ]
+        ],
+        "test_rows": 2000,
+        "decision_threshold": 0.4
+      }
+    }
+  }
+}

@@ -1,4 +1,4 @@
-"""Independent HTTP model-service process used by the Project 10 gateway."""
+"""Independent HTTP model-service process used by the routing gateway."""
 from __future__ import annotations
 
 import json
@@ -16,7 +16,7 @@ from prometheus_client import CONTENT_TYPE_LATEST, Gauge, generate_latest
 from app.core.config import settings
 from app.routing.metrics import MODEL_SERVICE_LATENCY, MODEL_SERVICE_REQUESTS
 from app.schemas import PredictionInput
-from app.services.model_service import build_features
+from model_pipeline.schema import build_features
 
 logger = logging.getLogger(__name__)
 _active_lock = threading.Lock()

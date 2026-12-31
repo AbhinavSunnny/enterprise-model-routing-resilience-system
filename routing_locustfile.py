@@ -1,4 +1,4 @@
-"""Locust workload for Project 10 /routing/predict endpoint."""
+"""Locust workload for Model Routing & Resilience /routing/predict endpoint."""
 import os
 from locust import HttpUser, between, task
 

@@ -1,71 +1,62 @@
-
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.monitoring.health_manager import health_manager
-
+from app.routing.router import routing_manager
 
 client = TestClient(app)
 
 
-def test_root_endpoint():
+def test_root_identifies_standalone_routing_service():
     response = client.get("/")
-
     assert response.status_code == 200
-    assert response.json()["status"] == "running"
+    body = response.json()
+    assert body["service"] == "Model Routing & Resilience"
+    assert "automatic-failover" in body["capabilities"]
 
 
 def test_health_endpoint():
     response = client.get("/health")
-
     assert response.status_code == 200
     assert response.json()["status"] == "healthy"
 
 
 def test_liveness_endpoint():
     response = client.get("/live")
-
     assert response.status_code == 200
     assert response.json()["status"] == "alive"
 
 
-def test_readiness_endpoint():
+def test_readiness_is_ready_when_at_least_one_model_service_is_healthy(monkeypatch):
+    monkeypatch.setattr(routing_manager, "status", lambda: {
+        "status": "degraded",
+        "services": {
+            "primary": {"health": "unhealthy", "circuit_breaker": "open"},
+            "fallback": {"health": "healthy", "circuit_breaker": "closed"},
+        },
+    })
     response = client.get("/ready")
+    assert response.status_code == 200
+    assert response.json()["status"] == "ready"
+    assert response.json()["degraded"] is True
 
+
+def test_readiness_fails_when_no_model_service_is_healthy(monkeypatch):
+    monkeypatch.setattr(routing_manager, "status", lambda: {
+        "status": "unknown_or_unavailable",
+        "services": {
+            "primary": {"health": "unhealthy"},
+            "fallback": {"health": "unhealthy"},
+        },
+    })
+    response = client.get("/ready")
     assert response.status_code == 503
     assert response.json()["status"] == "not_ready"
 
 
-def test_readiness_when_dependencies_are_healthy():
-
-    original = dict(health_manager._model_deps)
-
-    try:
-        health_manager.update_model_status(
-            {"primary_model": "healthy", "backup_model": "healthy"}
-        )
-
-        response = client.get("/ready")
-
-        assert response.status_code == 200
-        assert response.json()["status"] == "ready"
-
-    finally:
-        health_manager.update_model_status(original)
-
-def test_request_id_is_added_to_response():
-    response = client.get("/")
-    assert response.status_code == 200
-    assert response.headers.get("X-Request-ID")
-
-
-def test_request_id_is_preserved():
-    request_id = "manufacturing-test-001"
-
-    response = client.get(
-        "/health",
-        headers={"X-Request-ID": request_id}
-    )
-
-    assert response.status_code == 200
-    assert response.headers["X-Request-ID"] == request_id
+def test_only_health_metrics_and_routing_endpoints_are_registered():
+    paths = set(app.openapi()["paths"])
+    assert "/routing/predict" in paths
+    assert "/routing/compare" in paths
+    assert "/predict" not in paths
+    assert "/releases" not in paths
+    assert "/promotions" not in paths

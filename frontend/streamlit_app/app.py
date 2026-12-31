@@ -1,4 +1,4 @@
-"""Project 10 — Enterprise Model Routing Resilience System dashboard."""
+"""Model Routing & Resilience dashboard."""
 import sys
 from pathlib import Path
 
@@ -14,30 +14,27 @@ load_dotenv(_REPO_ROOT / ".env")
 import pandas as pd
 import streamlit as st
 
-from api_client import (
-    ApiError, counter_sum, gauge_map, health, histogram_stats, metrics,
-    predict, prometheus_query_range, ready,
-)
+from api_client import ApiError, counter_sum, metrics, routing_status
 from assistant_view import render_assistant
-from drift_view import render_drift
-from registry_view import render_registry
-from release_view import render_releases
 from routing_view import render_routing
-from theme import badge, inject_css, kpi_card, section
+from theme import inject_css, kpi_card, section
 
 st.set_page_config(
-    page_title="Project 10 — Enterprise Model Routing Resilience",
+    page_title="Model Routing & Resilience",
     page_icon="🔀",
     layout="wide",
 )
 inject_css()
 
 with st.sidebar:
-    st.markdown("### Project 10 Dashboard")
-    st.caption("Enterprise Model Routing Resilience System")
+    st.markdown("### MODEL ROUTING")
+    st.caption("Resilience Platform")
+    st.markdown("**CORE OPERATIONS**")
     page = st.radio(
         "Navigation",
-        ["Routing Resilience", "Overview", "Predict", "Metrics", "Drift", "Model Registry", "Model Releases", "AI Assistant"],
+        ["Routing Resilience", "Overview", "Metrics", "AI Assistant"],
+        key="model_routing_navigation",
+        index=0,
         label_visibility="collapsed",
     )
     st.markdown("---")
@@ -49,120 +46,164 @@ with st.sidebar:
         unsafe_allow_html=True,
     )
 
-st.title("Enterprise Model Routing Resilience System")
-st.caption("Runtime model routing, fallback, recovery and inherited model-release governance")
+st.title("Model Routing & Resilience")
+st.caption(
+    "Intelligent inference routing · Automatic failover · "
+    "Circuit-breaker recovery · Observability"
+)
 
 
-def _load_serving_state():
-    state = {"api_ok": False, "ready": None, "ready_code": None, "deps": {}, "m": {}, "metrics_ok": False}
+def _metric_samples(data, prefix):
+    """Return Prometheus samples whose metric name starts with prefix."""
+    samples = []
+    for family_samples in data.values():
+        for sample_name, labels, value in family_samples:
+            if sample_name.startswith(prefix):
+                samples.append((sample_name, labels, value))
+    return samples
+
+
+def _render_overview():
+    section(
+        "Overview",
+        "Live health and utilization of the primary and fallback inference services.",
+    )
     try:
-        health()
-        state["api_ok"] = True
-    except ApiError:
-        pass
-    try:
-        body, code = ready()
-        state["ready"], state["ready_code"] = body, code
-        state["deps"] = body.get("dependencies", {})
-    except ApiError:
-        pass
-    try:
-        state["m"] = metrics()
-        state["metrics_ok"] = True
-    except ApiError:
-        pass
-    return state
-
-
-def render_overview():
-    section("Overview", "API readiness and inherited model-serving health.")
-    state = _load_serving_state()
-    data = state["m"]
-    total = counter_sum(data, "mre_predictions_total") if state["metrics_ok"] else None
-    errors = counter_sum(data, "mre_prediction_errors_total") if state["metrics_ok"] else None
-    latency = histogram_stats(data, "mre_prediction_latency_seconds") if state["metrics_ok"] else {}
-    avg = (sum(item["avg"] for item in latency.values()) / len(latency)) if latency else None
-    ready_body = state["ready"] or {}
-    status = ready_body.get("status", "unavailable") if state["ready"] else "unavailable"
-    degraded = ready_body.get("degraded", False)
-    tone = "success" if state["ready_code"] == 200 and not degraded else "warning" if state["ready_code"] == 200 else "failure"
-    c1, c2, c3, c4 = st.columns(4)
-    with c1: kpi_card("API", "Connected" if state["api_ok"] else "Unreachable", tone="success" if state["api_ok"] else "failure")
-    with c2: kpi_card("Readiness", status, sub="degraded" if degraded else None, tone=tone)
-    with c3: kpi_card("Legacy predictions", str(total) if total is not None else "—")
-    with c4: kpi_card("Legacy avg latency", f"{avg*1000:.1f} ms" if avg is not None else "—")
-    deps = state["deps"]
-    c1, c2 = st.columns(2)
-    with c1: kpi_card("Random Forest", deps.get("primary_model", "unknown"), tone="success" if deps.get("primary_model") == "healthy" else "failure")
-    with c2: kpi_card("XGBoost", deps.get("backup_model", "unknown"), tone="success" if deps.get("backup_model") == "healthy" else "failure")
-    if errors: badge(f"{errors} legacy prediction error(s)", "warning")
-    if not state["api_ok"]: st.warning("API unreachable — start Docker Compose using the Project 10 README.")
-
-
-def render_predict():
-    section("Legacy Prediction Endpoint", "Project 09's original /predict route is preserved for comparison.")
-    with st.form("legacy_predict_form"):
-        c1, c2 = st.columns(2)
-        machine_type = c1.selectbox("Machine type", ["L", "M", "H"])
-        air_temp = c1.number_input("Air temperature [K]", 250.0, 350.0, 300.0, 1.0)
-        process_temp = c1.number_input("Process temperature [K]", 250.0, 400.0, 310.0, 1.0)
-        speed = c2.number_input("Rotational speed [rpm]", 0.0, 10000.0, 1500.0, 1.0)
-        torque = c2.number_input("Torque [Nm]", 0.0, 200.0, 40.0, 1.0)
-        wear = c2.number_input("Tool wear [min]", 0.0, 300.0, 10.0, 1.0)
-        submitted = st.form_submit_button("Run legacy prediction", use_container_width=True)
-    if not submitted: return
-    payload = {"type": machine_type, "air_temperature": air_temp, "process_temperature": process_temp, "rotational_speed": speed, "torque": torque, "tool_wear": wear}
-    try: result = predict(payload)
+        status = routing_status()
     except ApiError as exc:
-        st.error(f"Prediction failed — {exc}")
+        st.error(f"Routing gateway is unavailable: {exc}")
         return
-    probability = float(result.get("probability", 0.0))
+
+    services = status.get("services", {})
+    primary = services.get("primary", {})
+    fallback = services.get("fallback", {})
+
+    try:
+        data = metrics()
+        total_requests = counter_sum(data, "emrs_routing_requests_total")
+        total_fallbacks = counter_sum(data, "emrs_routing_fallbacks_total")
+    except ApiError:
+        total_requests = None
+        total_fallbacks = None
+
+    c1, c2, c3, c4 = st.columns(4)
+    with c1:
+        kpi_card(
+            "Gateway status",
+            status.get("status", "unknown"),
+            tone="success" if status.get("status") == "healthy" else "warning",
+        )
+    with c2:
+        kpi_card(
+            "Primary service",
+            primary.get("health", "unknown"),
+            tone="success" if primary.get("health") == "healthy" else "failure",
+        )
+    with c3:
+        kpi_card(
+            "Fallback service",
+            fallback.get("health", "unknown"),
+            tone="success" if fallback.get("health") == "healthy" else "failure",
+        )
+    with c4:
+        kpi_card("Routed requests", str(total_requests) if total_requests is not None else "—")
+
     c1, c2 = st.columns(2)
     with c1:
-        st.markdown(f"### Decision: {result.get('prediction_label', '?')}")
-        st.progress(probability)
-        st.caption(f"Failure probability: {probability*100:.2f}%")
+        kpi_card("Fallback events", str(total_fallbacks) if total_fallbacks is not None else "—")
     with c2:
-        kpi_card("Threshold", f"{result.get('threshold', 0):.3f}")
-        kpi_card("Model", result.get("model_name", "?"))
+        kpi_card("Routing policy", status.get("routing_policy", "unknown"))
+
+    rows = []
+    for service_name, item in services.items():
+        rows.append({
+            "Service": service_name,
+            "Health": item.get("health"),
+            "Circuit breaker": item.get("circuit_breaker"),
+            "Consecutive failures": item.get("consecutive_failures"),
+            "Recovery in (s)": item.get("recovery_in_seconds"),
+            "Active requests": item.get("active_requests"),
+            "Max concurrency": item.get("max_concurrency"),
+            "Utilization": item.get("utilization"),
+            "Last error": item.get("last_error"),
+        })
+    st.markdown("### Model-service status")
+    st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
 
 
-def render_metrics():
-    section("Serving Metrics", "Instant Prometheus metrics. Use Grafana for routing and service time-series dashboards.")
-    try: data = metrics()
+def _render_metrics():
+    section(
+        "Routing Metrics",
+        "Request volume, fallback activity, service errors and end-to-end routing latency.",
+    )
+    try:
+        data = metrics()
     except ApiError as exc:
-        st.error(f"Metrics unavailable: {exc}")
+        st.error(f"Routing metrics are unavailable: {exc}")
         return
-    total = counter_sum(data, "mre_predictions_total")
-    errors = counter_sum(data, "mre_prediction_errors_total")
-    routing_total = counter_sum(data, "emrs_routing_requests_total")
-    routing_fallbacks = counter_sum(data, "emrs_routing_fallbacks_total")
-    latency = histogram_stats(data, "mre_prediction_latency_seconds")
-    avg = sum(x["avg"] for x in latency.values()) / len(latency) if latency else None
+
+    total_requests = counter_sum(data, "emrs_routing_requests_total")
+    total_fallbacks = counter_sum(data, "emrs_routing_fallbacks_total")
+    total_errors = counter_sum(data, "emrs_routing_service_errors_total")
+
+    latency_sum = 0.0
+    latency_count = 0
+    for sample_name, _labels, value in _metric_samples(data, "emrs_routing_latency_seconds_"):
+        if sample_name.endswith("_sum"):
+            latency_sum += float(value)
+        elif sample_name.endswith("_count"):
+            latency_count += int(value)
+    average_latency_ms = (latency_sum / latency_count * 1000) if latency_count else None
+
     c1, c2, c3, c4 = st.columns(4)
-    with c1: kpi_card("Legacy predictions", str(total))
-    with c2: kpi_card("Legacy errors", str(errors), tone="warning" if errors else "success")
-    with c3: kpi_card("Routed requests", str(routing_total))
-    with c4: kpi_card("Fallback events", str(routing_fallbacks), tone="warning" if routing_fallbacks else "success")
-    if latency:
-        st.markdown("**Legacy inference latency by model (ms)**")
-        st.bar_chart(pd.DataFrame({"model": list(latency), "avg_latency_ms": [x["avg"]*1000 for x in latency.values()]}).set_index("model"))
-    st.caption("Project 10 routing telemetry is available in Grafana at localhost:3003.")
+    with c1:
+        kpi_card("Routed requests", str(total_requests))
+    with c2:
+        kpi_card("Fallback events", str(total_fallbacks))
+    with c3:
+        kpi_card("Service errors", str(total_errors), tone="warning" if total_errors else "success")
+    with c4:
+        kpi_card("Average routing latency", f"{average_latency_ms:.1f} ms" if average_latency_ms is not None else "—")
+
+    fallback_rows = [
+        {"Reason": labels.get("reason", "unknown"), "Requests": int(value)}
+        for _name, labels, value in _metric_samples(data, "emrs_routing_fallbacks_total")
+    ]
+    if fallback_rows:
+        st.markdown("### Fallback reasons")
+        st.dataframe(pd.DataFrame(fallback_rows), use_container_width=True, hide_index=True)
+
+    health_rows = [
+        {"Service": labels.get("service", "unknown"), "Healthy": bool(value)}
+        for _name, labels, value in _metric_samples(data, "emrs_routing_service_health")
+    ]
+    utilization_rows = [
+        {"Service": labels.get("service", "unknown"), "Utilization": round(float(value), 4)}
+        for _name, labels, value in _metric_samples(data, "emrs_routing_service_utilization")
+    ]
+    if health_rows or utilization_rows:
+        st.markdown("### Live service telemetry")
+        health_by_service = {row["Service"]: row["Healthy"] for row in health_rows}
+        utilization_by_service = {row["Service"]: row["Utilization"] for row in utilization_rows}
+        names = sorted(set(health_by_service) | set(utilization_by_service))
+        st.dataframe(pd.DataFrame([
+            {
+                "Service": name,
+                "Healthy": health_by_service.get(name),
+                "Utilization": utilization_by_service.get(name),
+            }
+            for name in names
+        ]), use_container_width=True, hide_index=True)
+
+    if total_requests == 0:
+        st.info("No routed requests have been recorded yet. Submit a request from Routing Resilience to populate these metrics.")
 
 
 if page == "Routing Resilience":
     render_routing()
 elif page == "Overview":
-    render_overview()
-elif page == "Predict":
-    render_predict()
+    _render_overview()
 elif page == "Metrics":
-    render_metrics()
-elif page == "Drift":
-    render_drift()
-elif page == "Model Registry":
-    render_registry()
-elif page == "Model Releases":
-    render_releases()
+    _render_metrics()
 elif page == "AI Assistant":
     render_assistant()

@@ -3,13 +3,12 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: enterprise-model-routing-api:project10
-    # Match the host user for writable SQLite/MLflow bind mounts on macOS/Linux.
+    image: model-routing-api:local
     user: "${LOCAL_UID:-10001}:${LOCAL_GID:-10001}"
     ports:
       - "127.0.0.1:8011:8000"
     environment:
-      APP_NAME: Enterprise Model Routing Resilience System
+      APP_NAME: "Model Routing & Resilience"
       APP_ENV: production
       DEBUG: "false"
       ROUTING_PRIMARY_URL: ${ROUTING_PRIMARY_URL:-http://model-primary:8000}
@@ -21,16 +20,13 @@ services:
       ROUTING_CIRCUIT_FAILURE_THRESHOLD: ${ROUTING_CIRCUIT_FAILURE_THRESHOLD:-2}
       ROUTING_CIRCUIT_RECOVERY_SECONDS: ${ROUTING_CIRCUIT_RECOVERY_SECONDS:-15.0}
       ROUTING_POLICY: ${ROUTING_POLICY:-least_loaded}
+      ROUTING_MODEL_MAX_IN_FLIGHT: ${ROUTING_MODEL_MAX_IN_FLIGHT:-8}
       ROUTING_IDEMPOTENCY_STALE_SECONDS: ${ROUTING_IDEMPOTENCY_STALE_SECONDS:-120.0}
-      RELEASE_CONTROL_TOKEN: ${RELEASE_CONTROL_TOKEN:-}
-      RELEASE_MODEL_NAME: ${RELEASE_MODEL_NAME:-manufacturing-failure-primary}
-      RELEASE_MAX_CANARY_PERCENT: ${RELEASE_MAX_CANARY_PERCENT:-50}
-      RELEASE_MIN_CANARY_REQUESTS: ${RELEASE_MIN_CANARY_REQUESTS:-20}
+      ROUTING_AUDIT_DB_PATH: /app/runtime/routing_audit.sqlite
+      ROUTING_IDEMPOTENCY_DB_PATH: /app/runtime/routing_requests.sqlite
     volumes:
-      - ./ml/artifacts:/app/ml/artifacts:ro
-      - ./ml/prediction_log:/app/ml/prediction_log
-      - ./ml/tracking:/app/ml/tracking
-      - ./ml/release_artifacts:/app/ml/release_artifacts:ro
+      - ./models/artifacts:/app/models/artifacts:ro
+      - ./runtime:/app/runtime
     depends_on:
       model-primary:
         condition: service_started
@@ -42,16 +38,16 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: enterprise-model-routing-model-service:project10
+    image: model-routing-model-service:local
     command: ["uvicorn", "app.routing.model_service_app:app", "--host", "0.0.0.0", "--port", "8000"]
     environment:
       ROUTING_MODEL_NAME: random_forest
-      ROUTING_MODEL_PATH: /app/ml/artifacts/random_forest.joblib
+      ROUTING_MODEL_PATH: /app/models/artifacts/random_forest.joblib
       ROUTING_MODEL_THRESHOLD_KEY: random_forest
       ROUTING_MODEL_MAX_IN_FLIGHT: ${ROUTING_MODEL_MAX_IN_FLIGHT:-8}
-      THRESHOLDS_PATH: /app/ml/evaluation/thresholds.json
+      THRESHOLDS_PATH: /app/models/artifacts/thresholds.json
     volumes:
-      - ./ml/artifacts:/app/ml/artifacts:ro
+      - ./models/artifacts:/app/models/artifacts:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/internal/health', timeout=2)"]
       interval: 10s
@@ -64,16 +60,16 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: enterprise-model-routing-model-service:project10
+    image: model-routing-model-service:local
     command: ["uvicorn", "app.routing.model_service_app:app", "--host", "0.0.0.0", "--port", "8000"]
     environment:
       ROUTING_MODEL_NAME: xgboost
-      ROUTING_MODEL_PATH: /app/ml/artifacts/xgboost.joblib
+      ROUTING_MODEL_PATH: /app/models/artifacts/xgboost.joblib
       ROUTING_MODEL_THRESHOLD_KEY: xgboost
       ROUTING_MODEL_MAX_IN_FLIGHT: ${ROUTING_MODEL_MAX_IN_FLIGHT:-8}
-      THRESHOLDS_PATH: /app/ml/evaluation/thresholds.json
+      THRESHOLDS_PATH: /app/models/artifacts/thresholds.json
     volumes:
-      - ./ml/artifacts:/app/ml/artifacts:ro
+      - ./models/artifacts:/app/models/artifacts:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/internal/health', timeout=2)"]
       interval: 10s

@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: model-routing-api
-  namespace: project10
+  namespace: model-routing
 spec:
   replicas: 1
   selector:
@@ -23,13 +23,13 @@ spec:
             - containerPort: 8000
           envFrom:
             - configMapRef:
-                name: project10-routing-config
+                name: model-routing-config
           volumeMounts:
             - name: model-artifacts
-              mountPath: /app/ml/artifacts
+              mountPath: /app/models/artifacts
               readOnly: true
             - name: runtime-state
-              mountPath: /app/ml/prediction_log
+              mountPath: /app/runtime
           readinessProbe:
             httpGet:
               path: /ready

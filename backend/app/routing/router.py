@@ -433,6 +433,102 @@ class ModelRouter:
             "No model service is currently able to serve this request", attempts
         )
 
+    def compare(self, payload: dict, request_id: str | None = None) -> dict:
+        """Compare both model services without mutating routing circuit state.
+
+        This diagnostic path performs one bounded inference per eligible service.
+        It does not call record_success/record_failure and does not count as a
+        normal routed request. Open/half-open circuits are not probed here.
+        """
+        started = time.perf_counter()
+        results: dict[str, dict[str, Any]] = {}
+
+        for service in self.services:
+            circuit = service.breaker.snapshot()
+            if circuit.state != "closed":
+                results[service.name] = {
+                    "available": False,
+                    "reason": "circuit_open" if circuit.state == "open" else "circuit_half_open",
+                }
+                continue
+
+            if not self._health_is_current(service, force=True, record_failure=False):
+                results[service.name] = {"available": False, "reason": "health_probe_failed"}
+                continue
+
+            if not self._reserve_service(service):
+                results[service.name] = {"available": False, "reason": "service_at_capacity"}
+                continue
+
+            request_started = time.perf_counter()
+            try:
+                response = self.client.post(
+                    f"{service.base_url}/internal/predict",
+                    json=payload,
+                    headers={"X-Request-ID": request_id} if request_id else {},
+                    timeout=self.timeout_seconds,
+                )
+                elapsed = time.perf_counter() - request_started
+                ROUTING_SERVICE_LATENCY.labels(service=service.name).observe(elapsed)
+                if response.status_code == 429:
+                    raise ServiceOverloaded("upstream_in_flight_limit_reached")
+                if response.status_code >= 500:
+                    raise RuntimeError(f"upstream_http_{response.status_code}")
+                if response.status_code >= 400:
+                    raise ValueError(f"upstream_http_{response.status_code}: {response.text[:200]}")
+                data = response.json()
+                required = {"probability", "prediction", "prediction_label", "model_name", "threshold"}
+                if not required.issubset(data):
+                    raise ValueError("model service response is missing required fields")
+                results[service.name] = {
+                    "available": True,
+                    "model_name": data.get("model_name"),
+                    "prediction": data.get("prediction"),
+                    "prediction_label": data.get("prediction_label"),
+                    "probability": data.get("probability"),
+                    "threshold": data.get("threshold"),
+                    "inference_latency_ms": data.get("inference_latency_ms", round(elapsed * 1000, 3)),
+                }
+            except Exception as exc:
+                error_type = "overloaded" if isinstance(exc, ServiceOverloaded) else "comparison_error"
+                ROUTING_SERVICE_ERRORS.labels(service=service.name, error_type=error_type).inc()
+                results[service.name] = {
+                    "available": False,
+                    "reason": type(exc).__name__,
+                    "detail": str(exc)[:200],
+                }
+            finally:
+                self._release_service(service)
+
+        primary = results.get("primary", {})
+        fallback = results.get("fallback", {})
+        both_available = bool(primary.get("available") and fallback.get("available"))
+        comparison = {
+            "both_available": both_available,
+            "prediction_agreement": None,
+            "probability_difference": None,
+            "probability_difference_percentage_points": None,
+        }
+        if both_available:
+            comparison["prediction_agreement"] = primary["prediction"] == fallback["prediction"]
+            difference = abs(float(primary["probability"]) - float(fallback["probability"]))
+            comparison["probability_difference"] = round(difference, 6)
+            comparison["probability_difference_percentage_points"] = round(difference * 100, 2)
+
+        response = {
+            "request_id": request_id,
+            "services": results,
+            "comparison": comparison,
+            "comparison_latency_ms": round((time.perf_counter() - started) * 1000, 3),
+        }
+        self._record_audit(
+            "routing_comparison",
+            {"services": results, "comparison": comparison,
+             "comparison_latency_ms": response["comparison_latency_ms"]},
+            request_id,
+        )
+        return response
+
     def status(self) -> dict:
         results = {}
         for service in self.services:

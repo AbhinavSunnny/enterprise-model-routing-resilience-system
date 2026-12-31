@@ -1,4 +1,4 @@
-name: Publish Project 10 Container Image
+name: Publish Model Routing Container Image
 
 on:
   push:

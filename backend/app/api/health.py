@@ -1,31 +1,34 @@
-
+"""Liveness and readiness endpoints for the routing gateway."""
 from fastapi import APIRouter, Response
-from app.monitoring.health_manager import health_manager
+
+from app.core.config import settings
+from app.routing.router import routing_manager
 
 router = APIRouter(tags=["Health"])
 
 
 @router.get("/health")
-async def health_check():
-    return {
-        "status": "healthy",
-        "service": "manufacturing-reliability-engine"
-    }
+def health_check():
+    return {"status": "healthy", "service": settings.APP_NAME}
 
 
 @router.get("/live")
-async def liveness_check():
-    return {
-        "status": "alive"
-    }
+def liveness_check():
+    return {"status": "alive"}
 
 
 @router.get("/ready")
-async def readiness_check(response: Response):
-
-    health = health_manager.get_health_status()
-
-    if health["status"] != "ready":
+def readiness_check(response: Response):
+    status = routing_manager.status()
+    services = status.get("services", {})
+    healthy = [item for item in services.values() if item.get("health") == "healthy"]
+    all_healthy = bool(services) and len(healthy) == len(services)
+    ready = bool(healthy)
+    if not ready:
         response.status_code = 503
-
-    return health
+    return {
+        "status": "ready" if ready else "not_ready",
+        "degraded": ready and not all_healthy,
+        "routing_status": status.get("status", "unknown"),
+        "services": services,
+    }

@@ -1,4 +1,4 @@
-# Manufacturing Model Reliability Engine — FastAPI serving image.
+# Model Routing & Resilience — FastAPI gateway and model-service image.
 # Base: python:3.11-slim (multi-arch; resolves natively to linux/arm64 on
 # Apple Silicon). Single-stage build — all dependencies are pure wheels.
 
@@ -74,10 +74,10 @@ pip install --no-cache-dir /tmp/xgbw/patched/xgboost-3.2.0-*.whl
 rm -rf /tmp/xgbw
 EOT
 
-# Copy the FastAPI backend and the shared ml/ package. Model artifacts and
-# raw data are excluded via .dockerignore and mounted read-only at runtime.
+# Copy the routing API and the shared feature schema. Model artifacts are
+# mounted read-only at runtime; training runs from the development environment.
 COPY backend/ ./backend/
-COPY ml/ ./ml/
+COPY model_pipeline/ ./model_pipeline/
 
 # Serve from backend/ so `app` resolves as a top-level package (the app's
 # own sys.path handling makes `ml` importable from /app).

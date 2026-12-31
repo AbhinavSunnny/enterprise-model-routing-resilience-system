@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: model-primary
-  namespace: project10
+  namespace: model-routing
 spec:
   replicas: 1
   selector:
@@ -22,17 +22,17 @@ spec:
             - containerPort: 8000
           envFrom:
             - configMapRef:
-                name: project10-routing-config
+                name: model-routing-config
           env:
             - name: ROUTING_MODEL_NAME
               value: random_forest
             - name: ROUTING_MODEL_PATH
-              value: /app/ml/artifacts/random_forest.joblib
+              value: /app/models/artifacts/random_forest.joblib
             - name: ROUTING_MODEL_THRESHOLD_KEY
               value: random_forest
           volumeMounts:
             - name: model-artifacts
-              mountPath: /app/ml/artifacts
+              mountPath: /app/models/artifacts
               readOnly: true
           readinessProbe:
             httpGet:

@@ -1,10 +1,10 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: project10-routing-config
-  namespace: project10
+  name: model-routing-config
+  namespace: model-routing
 data:
-  APP_NAME: "Enterprise Model Routing Resilience System"
+  APP_NAME: "Model Routing & Resilience"
   APP_ENV: "production"
   DEBUG: "false"
   ROUTING_PRIMARY_URL: "http://model-primary:8000"

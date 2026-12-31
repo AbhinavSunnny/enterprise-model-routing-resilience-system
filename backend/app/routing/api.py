@@ -1,4 +1,4 @@
-"""Public Project 10 request-routing API with duplicate-request protection."""
+"""Public Model Routing & Resilience request-routing API with duplicate-request protection."""
 import re
 from fastapi import APIRouter, Header, HTTPException, Query, Request
 
@@ -89,6 +89,12 @@ def routing_status():
 @router.get("/events")
 def routing_events(limit: int = Query(default=50, ge=1, le=200)):
     events = audit_store.list_events(limit=min(limit * 4, 800))
-    routing_types = {"routing_success", "routing_failure", "routing_idempotency_replay"}
+    routing_types = {"routing_success", "routing_failure", "routing_idempotency_replay", "routing_comparison"}
     filtered = [event for event in events if event["event_type"] in routing_types]
     return {"events": filtered[:limit], "count": min(len(filtered), limit)}
+
+@router.post("/compare")
+def compare_models(request: Request, payload: PredictionInput):
+    """Diagnostic comparison: run one input through both model services."""
+    request_id = getattr(request.state, "request_id", None)
+    return routing_manager.compare(payload.model_dump(), request_id=request_id)
